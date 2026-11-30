@@ -80,40 +80,67 @@ void medalla(int puesto, int y) {
 }
 }
 
+std::vector<std::string> Juego::nombresActivos() const {
+    std::vector<std::string> resultado;
+    for (int i=0;i<cantidadJugadores_;++i) resultado.push_back(nombres_[i].empty() ? "JUGADOR " + std::to_string(i+1) : nombres_[i]);
+    return resultado;
+}
+void Juego::elegirDisciplina(Disciplina disciplina, bool obstaculos) {
+    disciplinaElegida_ = disciplina; disciplinaObstaculos_ = obstaculos;
+    if (multijugador_) { nombreActivo_ = 0; pantalla_ = Pantalla::Configuracion; }
+    else if (obstaculos) iniciarObstaculos(); else iniciar(disciplina);
+}
 void Juego::iniciar(Disciplina disciplina) {
     obstaculos_ = false;
     carreraObstaculos_.reset();
-    competencia_ = std::make_unique<Competencia>(disciplina);
+    competencia_ = std::make_unique<Competencia>(disciplina, multijugador_ ? nombresActivos() : std::vector<std::string>{});
     tiempoCinematica_ = 0.0f;
     pantalla_ = Pantalla::Cinematica;
 }
 void Juego::iniciarObstaculos() {
     obstaculos_ = true;
     competencia_.reset();
-    carreraObstaculos_ = std::make_unique<CarreraObstaculos>();
+    if (multijugador_) {
+        carreraObstaculos_.reset();
+        for (auto& carrera : carrerasMulti_) carrera = std::make_unique<CarreraObstaculos>();
+    } else carreraObstaculos_ = std::make_unique<CarreraObstaculos>();
     tiempoCinematica_ = 0;
     pantalla_ = Pantalla::Cinematica;
 }
 void Juego::actualizar() {
     if (pantalla_ == Pantalla::Menu) {
-        if (IsKeyPressed(KEY_ONE) || IsKeyPressed(KEY_KP_1) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), {245, 300, 610, 82}))) iniciar(Disciplina::Atletismo);
-        else if (IsKeyPressed(KEY_TWO) || IsKeyPressed(KEY_KP_2) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), {245, 395, 610, 82}))) iniciar(Disciplina::Natacion);
-        else if (IsKeyPressed(KEY_THREE) || IsKeyPressed(KEY_KP_3) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), {245,490,610,82}))) iniciarObstaculos();
+        if (IsKeyPressed(KEY_ONE) || IsKeyPressed(KEY_KP_1) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), {245, 300, 610, 82}))) elegirDisciplina(Disciplina::Atletismo, false);
+        else if (IsKeyPressed(KEY_TWO) || IsKeyPressed(KEY_KP_2) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), {245, 395, 610, 82}))) elegirDisciplina(Disciplina::Natacion, false);
+        else if (IsKeyPressed(KEY_THREE) || IsKeyPressed(KEY_KP_3) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), {245,490,610,82}))) elegirDisciplina(Disciplina::Atletismo, true);
+        else if (IsKeyPressed(KEY_FOUR)) multijugador_ = !multijugador_;
+    } else if (pantalla_ == Pantalla::Configuracion) {
+        if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT)) { cantidadJugadores_ = cantidadJugadores_ == 2 ? 3 : 2; nombreActivo_ = std::min(nombreActivo_, cantidadJugadores_-1); }
+        if (IsKeyPressed(KEY_TAB)) nombreActivo_ = (nombreActivo_+1)%cantidadJugadores_;
+        int letra; while ((letra = GetCharPressed()) > 0) if (letra >= 32 && letra <= 126 && nombres_[nombreActivo_].size() < 12) nombres_[nombreActivo_] += (char)letra;
+        if (IsKeyPressed(KEY_BACKSPACE) && !nombres_[nombreActivo_].empty()) nombres_[nombreActivo_].pop_back();
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) for (int i=0;i<cantidadJugadores_;++i) if (CheckCollisionPointRec(GetMousePosition(), {330.0f, 285.0f+i*70, 440, 55})) nombreActivo_=i;
+        if (IsKeyPressed(KEY_ENTER)) { if (disciplinaObstaculos_) iniciarObstaculos(); else iniciar(disciplinaElegida_); }
     } else if (IsKeyPressed(KEY_M)) {
         competencia_.reset();
         carreraObstaculos_.reset();
         pantalla_ = Pantalla::Menu;
     } else if (pantalla_ == Pantalla::Cinematica) {
         tiempoCinematica_ += GetFrameTime();
-        if (tiempoCinematica_ >= 7.0f || IsKeyPressed(KEY_SPACE)) pantalla_ = Pantalla::Carrera;
+        if (tiempoCinematica_ >= (multijugador_ ? 15.0f : 7.0f) || IsKeyPressed(multijugador_ ? KEY_ENTER : KEY_SPACE)) pantalla_ = Pantalla::Carrera;
     } else if (pantalla_ == Pantalla::Carrera) {
         if (obstaculos_) {
-            carreraObstaculos_->actualizar(GetFrameTime());
-            if (carreraObstaculos_->terminada()) pantalla_ = Pantalla::Resultados;
+            if (multijugador_) {
+                bool terminado = true;
+                for (int i=0;i<3;++i) { carrerasMulti_[i]->actualizar(GetFrameTime(), i<cantidadJugadores_ ? i+1 : -1); terminado &= carrerasMulti_[i]->terminada(); }
+                if (terminado) pantalla_ = Pantalla::Resultados;
+            } else {
+                carreraObstaculos_->actualizar(GetFrameTime());
+                if (carreraObstaculos_->terminada()) pantalla_ = Pantalla::Resultados;
+            }
         } else {
         competencia_->actualizar(GetFrameTime());
         if (competencia_->finalizada()) {
-            archivos_.guardar(competencia_->disciplina(), competencia_->jugador().tiempoLlegada(),
+            if (!multijugador_) archivos_.guardar(competencia_->disciplina(), competencia_->jugador().tiempoLlegada(),
                               competencia_->posicionJugador(), competencia_->aciertos(), competencia_->errores());
             pantalla_ = Pantalla::Resultados;
         }
@@ -123,6 +150,9 @@ void Juego::actualizar() {
     }
 }
 void Juego::dibujar() const {
+    if (pantalla_ == Pantalla::Carrera && obstaculos_ && multijugador_) {
+        for (int i=0;i<3;++i) { BeginTextureMode(vistas_[i]); carrerasMulti_[i]->dibujar(); EndTextureMode(); }
+    }
     BeginDrawing();
     if (pantalla_ == Pantalla::Menu) {
         fondoMenu((float)GetTime());
@@ -135,8 +165,21 @@ void Juego::dibujar() const {
         boton({245, 395, 610, 82}, Color{36, 74, 153, 255}, "NATACION", "50 metros  |  RITMO + RESPIRACION", 2);
         boton({245,490,610,82}, Color{145,75,54,255}, "OBSTACULOS", "PLATAFORMAS  |  SALTA Y RECOGE MEDALLAS", 3);
         textoCentrado("PRESIONA 1, 2 O 3, O HAZ CLIC PARA EMPEZAR", 602, 20, TEXT);
-        textoCentrado("TRES PRUEBAS. UN MISMO OBJETIVO: LLEGAR A LA META", 638, 16, MUTED);
+        textoCentrado(multijugador_ ? "4: MODO MULTIJUGADOR (ACTIVADO)" : "4: ACTIVAR MULTIJUGADOR LOCAL", 638, 19, GOLD2);
         DrawRectangle(0, 721, 1100, 19, Color{7, 14, 25, 255});
+    } else if (pantalla_ == Pantalla::Configuracion) {
+        fondo();
+        textoCentrado("MULTIJUGADOR LOCAL", 65, 42, TEXT);
+        textoCentrado(TextFormat("JUGADORES: %d   < / > PARA CAMBIAR", cantidadJugadores_), 145, 25, GOLD2);
+        textoCentrado(cantidadJugadores_ == 2 ? "SE AGREGA UN RIVAL CPU" : "TRES PERSONAS EN LA MISMA COMPUTADORA", 195, 19, MUTED);
+        for (int i=0;i<cantidadJugadores_;++i) {
+            Rectangle r{330.0f,285.0f+i*70,440,55};
+            DrawRectangleRounded(r,.15f,8,PANEL);
+            DrawRectangleRoundedLinesEx(r,.15f,8,2,i==nombreActivo_ ? CYAN : MUTED);
+            DrawText(TextFormat("J%d: %s%s",i+1,nombres_[i].c_str(),i==nombreActivo_ ? "_" : ""),350,(int)r.y+16,22,TEXT);
+        }
+        textoCentrado("ESCRIBE LOS NOMBRES  |  TAB O CLIC: CAMBIAR", 530, 19, MUTED);
+        textoCentrado("ENTER: CONTINUAR", 590, 25, GOLD2);
     } else if (pantalla_ == Pantalla::Cinematica) {
         bool agua = !obstaculos_ && competencia_->disciplina() == Disciplina::Natacion;
         float t = tiempoCinematica_;
@@ -154,7 +197,19 @@ void Juego::dibujar() const {
         }
         DrawRectangle(0,0,1100,85,Color{2,8,17,245});
         DrawRectangle(0,655,1100,85,Color{2,8,17,245});
-        if (t < 2.3f) {
+        if (multijugador_) {
+            textoCentrado(obstaculos_ ? "CARRERA DE OBSTACULOS" : (agua ? "NATACION" : "ATLETISMO"), 105, 40, GOLD2);
+            const char* carrera[] = {"A S D F", "H J K L", "FLECHAS"};
+            const char* natacion[] = {"F: BRAZADA   G: RESPIRAR", "J: BRAZADA   K: RESPIRAR", "DERECHA: BRAZADA   ABAJO: RESPIRAR"};
+            const char* obstaculos[] = {"A / D: MOVER   W: SALTAR", "H / L: MOVER   I: SALTAR", "IZQUIERDA / DERECHA: MOVER   ARRIBA: SALTAR"};
+            for (int i=0;i<cantidadJugadores_;++i) {
+                int y=210+i*100;
+                DrawText(TextFormat("J%d  %s",i+1,nombresActivos()[i].c_str()),150,y,24,TEXT);
+                DrawText(obstaculos_ ? obstaculos[i] : (agua ? natacion[i] : carrera[i]),150,y+36,22,CYAN);
+            }
+            if (cantidadJugadores_ == 2) textoCentrado("EL TERCER PARTICIPANTE ES CPU", 540, 20, MUTED);
+            textoCentrado("ENTER: EMPEZAR", 590, 24, GOLD2);
+        } else if (t < 2.3f) {
             textoCentrado("EL ESTADIO ESTA LISTO", 210, 36, TEXT);
             textoCentrado(obstaculos_ ? "SALTA. ESQUIVA. LLEGA A LA META." : (agua ? "UNA PISCINA. UNA OPORTUNIDAD." : "UNA PISTA. UNA OPORTUNIDAD."), 275, 22, GOLD2);
         } else if (t < 4.7f) {
@@ -178,14 +233,61 @@ void Juego::dibujar() const {
             textoCentrado(TextFormat("%d", cuenta), 310, 100, GOLD2);
             textoCentrado(obstaculos_ ? "A / D: MOVER  |  ESPACIO: SALTAR" : (agua ? "ESPACIO EN VERDE / B RESPIRA" : "ACERTA LAS LETRAS / CUIDA TU RESISTENCIA"), 475, 20, TEXT);
         }
-        DrawText("ESPACIO: SALTAR", 840, 687, 18, MUTED);
+        DrawText(multijugador_ ? "ENTER: EMPEZAR" : "ESPACIO: SALTAR", 840, 687, 18, MUTED);
     } else if (pantalla_ == Pantalla::Carrera) {
-        if (obstaculos_) carreraObstaculos_->dibujar(); else competencia_->dibujar();
+        if (obstaculos_ && multijugador_) {
+            ClearBackground(BG);
+            const Color colores[] = {GOLD2, Color{118,239,183,255}, Color{255,127,125,255}};
+            const char* controles[] = {"A / D + W", "H / L + I", "FLECHAS"};
+            const auto nombres = nombresActivos();
+            for (int i=0;i<3;++i) {
+                const int y = 5 + i*244;
+                const int escenaY = y+34, escenaAlto = 200;
+                const float escalaY = escenaAlto / 330.0f;
+                const auto& carrera = *carrerasMulti_[i];
+                // Cada franja muestra el area de juego completa y tiene su propio encabezado.
+                BeginScissorMode(6, escenaY, 1088, escenaAlto);
+                DrawTexturePro(vistas_[i].texture, {0,0,1100,-740},
+                               {0.0f, escenaY-240*escalaY, 1100, 740*escalaY}, {0,0}, 0, WHITE);
+                EndScissorMode();
+                DrawRectangle(6,y,1088,34,Color{16,34,54,255});
+                DrawRectangle(6,y,7,234,colores[i]);
+                std::string etiqueta = i<cantidadJugadores_ ? "J" + std::to_string(i+1) + "  " + nombres[i] : "CPU";
+                DrawText(etiqueta.c_str(), 22,y+8,19,colores[i]);
+                DrawText(i<cantidadJugadores_ ? controles[i] : "AUTOMATICO", 300,y+9,16,MUTED);
+                DrawText(TextFormat("VIDAS %d   MEDALLAS %d",carrera.vidas(),carrera.medallas()), 485,y+9,16,TEXT);
+                DrawRectangleRounded({745.0f,(float)y+11,200,12},.5f,8,Color{55,75,98,255});
+                if (carrera.progreso() > 0) DrawRectangleRounded({745.0f,(float)y+11,200*carrera.progreso(),12},.5f,8,colores[i]);
+                DrawText(TextFormat("%.0f%%",carrera.progreso()*100), 958,y+8,17,TEXT);
+                if (carrera.terminada()) {
+                    DrawRectangle(390,escenaY+75,320,50,Color{9,20,38,220});
+                    const char* estado = carrera.victoria() ? "META ALCANZADA" : "SIN VIDAS";
+                    DrawText(estado,550-MeasureText(estado,24)/2,escenaY+88,24,WHITE);
+                }
+            }
+        } else if (obstaculos_) carreraObstaculos_->dibujar(); else competencia_->dibujar();
+    } else if (multijugador_) {
+        fondo(); textoCentrado("RESULTADOS", 75, 45, GOLD2);
+        std::array<int,3> orden{{0,1,2}};
+        std::sort(orden.begin(),orden.end(),[&](int a,int b) {
+            if (!obstaculos_) return competencia_->participante(a).tiempoLlegada() < competencia_->participante(b).tiempoLlegada();
+            const auto& x=*carrerasMulti_[a]; const auto& y=*carrerasMulti_[b];
+            if (x.victoria()!=y.victoria()) return x.victoria();
+            return x.victoria() ? x.tiempo()<y.tiempo() : x.distancia()>y.distancia();
+        });
+        for (int p=0;p<3;++p) {
+            int i=orden[p]; std::string nombre = i<cantidadJugadores_ ? nombresActivos()[i] : "CPU";
+            DrawRectangleRounded({220.0f,180.0f+p*115,660,90},.15f,8,PANEL);
+            DrawText(TextFormat("%d.  %s",p+1,nombre.c_str()),245,200+p*115,26,TEXT);
+            if (obstaculos_) DrawText(carrerasMulti_[i]->victoria() ? TextFormat("META  %.2f s",carrerasMulti_[i]->tiempo()) : "SIN VIDAS",620,203+p*115,20,CYAN);
+            else DrawText(TextFormat("%.2f s",competencia_->participante(i).tiempoLlegada()),650,203+p*115,22,CYAN);
+        }
+        textoCentrado("R  REVANCHA             M  MENU", 600, 24, TEXT);
     } else if (obstaculos_) {
         fondo();
         textoCentrado(carreraObstaculos_->victoria() ? "META ALCANZADA" : "SIN VIDAS", 145, 48, TEXT);
         textoCentrado(carreraObstaculos_->victoria() ? "VICTORIA" : "INTENTALO DE NUEVO", 235, 32, GOLD2);
-        textoCentrado(TextFormat("MEDALLAS: %d / 5", carreraObstaculos_->medallas()), 340, 30, CYAN);
+        textoCentrado(TextFormat("MEDALLAS: %d / %d", carreraObstaculos_->medallas(), carreraObstaculos_->totalMedallas()), 340, 30, CYAN);
         textoCentrado(TextFormat("TIEMPO: %.2f s", carreraObstaculos_->tiempo()), 395, 26, TEXT);
         textoCentrado("R  REINTENTAR             M  MENU", 600, 24, TEXT);
     } else {
@@ -206,10 +308,12 @@ void Juego::dibujar() const {
 }
 void Juego::ejecutar() {
     InitWindow(1100, 740, "Olimpiadas 2D - Proyecto POO");
+    for (auto& vista : vistas_) vista = LoadRenderTexture(1100,740);
     SetTargetFPS(60);
     while (!WindowShouldClose()) {
         actualizar();
         dibujar();
     }
+    for (auto& vista : vistas_) UnloadRenderTexture(vista);
     CloseWindow();
 }

@@ -11,6 +11,8 @@ void ControlTeclas::siguiente() {
     do { nueva = teclas_[dist(generador_)]; } while (nueva == teclaActual_);
     teclaActual_ = nueva;
 }
+ControlTeclas::ControlTeclas(std::vector<int> teclas)
+    : teclas_(std::move(teclas)), teclaActual_(teclas_.front()), generador_(std::random_device{}()) { siguiente(); }
 int ControlTeclas::teclaActual() const { return teclaActual_; }
 bool ControlTeclas::procesar(int teclaPresionada) {
     if (teclaPresionada != teclaActual_) return false;

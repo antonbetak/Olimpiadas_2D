@@ -3,6 +3,7 @@
 #include "ControlTeclas.h"
 #include <memory>
 #include <vector>
+#include <array>
 
 enum class Disciplina { Atletismo, Natacion };
 class Competencia {
@@ -18,8 +19,12 @@ private:
     std::vector<std::unique_ptr<Atleta>> atletas_;
     std::vector<float> velocidadesIA_;
     ControlTeclas control_;
+    int jugadores_ = 1;
+    std::vector<ControlTeclas> controles_;
+    std::array<int, 3> aciertosMulti_{}, erroresMulti_{}, combosMulti_{};
+    std::array<float, 3> respiracionMulti_{};
 public:
-    explicit Competencia(Disciplina disciplina);
+    explicit Competencia(Disciplina disciplina, const std::vector<std::string>& nombres = {});
     void actualizar(float dt);
     void dibujar() const;
     bool finalizada() const;
@@ -29,4 +34,7 @@ public:
     int aciertos() const;
     int errores() const;
     float tiempo() const;
+    const Atleta& participante(int i) const { return *atletas_.at(i); }
+    int jugadores() const { return jugadores_; }
+    int posicion(int i) const;
 };

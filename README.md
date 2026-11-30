@@ -25,9 +25,13 @@ Con generadores de un solo tipo de configuración (por ejemplo, MinGW), el ejecu
 ## Controles
 
 - Menú: `1` atletismo, `2` natación, `3` obstáculos, o haz clic en la disciplina.
+- Multijugador local: pulsa `4` en el menú y elige una disciplina. En la configuración, usa las flechas izquierda/derecha para elegir 2 o 3 jugadores, escribe los nombres y cambia de campo con `Tab` o un clic. `Enter` continúa. Con 2 jugadores participa un CPU; con 3 juegan todos en la misma computadora. En la cinemática `Enter` empieza la carrera.
+- Atletismo multijugador: jugador 1 usa `A S D F`, jugador 2 `H J K L` y jugador 3 las cuatro flechas. Cada jugador pulsa la tecla que aparece en su panel.
+- Natación multijugador: jugador 1 usa `F` para brazada y `G` para respirar; jugador 2 `J` y `K`; jugador 3 flecha derecha y flecha abajo. Los tres siguen la misma barra de ritmo.
+- Obstáculos multijugador: jugador 1 se mueve con `A/D` y salta con `W`; jugador 2 se mueve con `H/L` y salta con `I`; jugador 3 usa flechas izquierda/derecha y arriba. Cada participante tiene su propia vista y tres vidas.
 - Atletismo: pulsar la letra indicada entre `A`, `S`, `D`, `F`.
 - Natación: pulsa `Espacio` cuando el indicador esté en la zona verde para dar una brazada; pulsa `B` para recuperar oxígeno (una vez cada 1.5 segundos). Fuera de la zona cuenta como error y no avanzas.
-- Obstáculos: `A`/`D` o flechas para moverse; `Espacio`, `W` o flecha arriba para saltar. Esquiva las vallas, recoge medallas y llega a la bandera antes de perder tus tres vidas.
+- Obstáculos: `A`/`D` o flechas para moverse; `Espacio`, `W` o flecha arriba para saltar. Recorre el estadio, esquiva vallas, pinchos, criaturas y bloques móviles, usa los trampolines y recoge medallas. Empiezas grande y te haces pequeño al primer choque; cada choque cuesta una de tus tres vidas.
 - Cinemática: `Espacio` la salta; comienza automáticamente al terminar.
 - Carrera: `M` vuelve al menú.
 - Resultados: `R` revancha, `M` menú.

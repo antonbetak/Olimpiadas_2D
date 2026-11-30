@@ -12,12 +12,21 @@ constexpr float INICIO = 132.0f;
 constexpr float FIN = 1005.0f;
 constexpr Color TINTA{234,243,255,255};
 constexpr Color APAGADO{157,179,204,255};
+float marcadorNatacion(float tiempo) {
+    return 0.5f + 0.5f * std::sin(tiempo * 4.5f);
+}
+float centroNatacion(float tiempo) {
+    return 0.5f + 0.18f * std::sin(tiempo * 0.9f);
+}
+float anchoNatacion(float tiempo) {
+    return 0.145f + 0.075f * std::sin(tiempo * 2.4f);
+}
 const char* teclaTexto(int tecla) {
     switch (tecla) {
         case KEY_A: return "A"; case KEY_S: return "S";
         case KEY_D: return "D"; case KEY_F: return "F";
         case KEY_J: return "J"; case KEY_K: return "K";
-        case KEY_L: return "L"; default: return "?";
+        case KEY_L: return "L"; case KEY_H: return "H"; case KEY_LEFT: return "IZQ"; case KEY_RIGHT: return "DER"; case KEY_UP: return "ARR"; case KEY_DOWN: return "ABA"; default: return "?";
     }
 }
 void fondoEstadio(bool agua, float t) {
@@ -76,12 +85,16 @@ void etiqueta(float progreso, float y) {
 }
 }
 
-Competencia::Competencia(Disciplina disciplina)
+Competencia::Competencia(Disciplina disciplina, const std::vector<std::string>& nombres)
   : disciplina_(disciplina), meta_(disciplina == Disciplina::Atletismo ? 100.0f : 50.0f),
     control_(disciplina == Disciplina::Natacion) {
+    jugadores_ = nombres.empty() ? 1 : (int)nombres.size();
+    controles_.emplace_back(std::vector<int>{KEY_A,KEY_S,KEY_D,KEY_F});
+    controles_.emplace_back(std::vector<int>{KEY_H,KEY_J,KEY_K,KEY_L});
+    controles_.emplace_back(std::vector<int>{KEY_LEFT,KEY_DOWN,KEY_UP,KEY_RIGHT});
     for (int i = 0; i < 3; ++i) {
-        const std::string nombre = i == 0 ? "TU" : (i == 1 ? "RAPIDO" : "RITMICO");
-        bool jugador = i == 0;
+        const std::string nombre = i < (int)nombres.size() ? nombres[i] : (nombres.empty() ? (i == 0 ? "TU" : (i == 1 ? "RAPIDO" : "RITMICO")) : "CPU");
+        bool jugador = i < jugadores_;
         if (disciplina_ == Disciplina::Atletismo)
             atletas_.push_back(std::make_unique<Corredor>(nombre, jugador));
         else
@@ -95,17 +108,40 @@ void Competencia::actualizar(float dt) {
     dt = std::min(dt, 0.05f);
     tiempo_ += dt;
     const std::array<int, 7> teclas{KEY_A, KEY_S, KEY_D, KEY_F, KEY_J, KEY_K, KEY_L};
-    if (!jugador().termino()) {
+    if (jugadores_ > 1) {
+        const std::array<std::array<int,4>,3> teclasMulti{{{{KEY_A,KEY_S,KEY_D,KEY_F}},{{KEY_H,KEY_J,KEY_K,KEY_L}},{{KEY_LEFT,KEY_DOWN,KEY_UP,KEY_RIGHT}}}};
+        const int brazada[] = {KEY_F, KEY_J, KEY_RIGHT};
+        const int respirar[] = {KEY_G, KEY_K, KEY_DOWN};
+        for (int i=0; i<jugadores_; ++i) {
+            if (atletas_[i]->termino()) continue;
+            if (disciplina_ == Disciplina::Natacion) {
+                if (IsKeyPressed(respirar[i]) && tiempo_ >= respiracionMulti_[i]) {
+                    atletas_[i]->accionEspecial(); respiracionMulti_[i] = tiempo_ + 1.5f;
+                }
+                if (IsKeyPressed(brazada[i])) {
+                    if (std::abs(marcadorNatacion(tiempo_) - centroNatacion(tiempo_)) <= anchoNatacion(tiempo_)) {
+                        ++aciertosMulti_[i]; ++combosMulti_[i]; atletas_[i]->avanzarPorAcierto(meta_, tiempo_);
+                    } else { ++erroresMulti_[i]; combosMulti_[i] = 0; }
+                }
+            } else {
+                for (int tecla : teclasMulti[i]) if (IsKeyPressed(tecla)) {
+                    if (controles_[i].procesar(tecla)) { ++aciertosMulti_[i]; atletas_[i]->avanzarPorAcierto(meta_, tiempo_); }
+                    else ++erroresMulti_[i];
+                    break;
+                }
+            }
+        }
+    } else if (!jugador().termino()) {
         if (disciplina_ == Disciplina::Natacion) {
             // El indicador recorre la barra en ambos sentidos; la zona central es el objetivo.
-            float marcador = 0.5f + 0.5f * std::sin(tiempo_ * 3.2f);
+            float marcador = marcadorNatacion(tiempo_);
             if (IsKeyPressed(KEY_B) && tiempo_ >= proximaRespiracion_) {
                 atletas_.front()->accionEspecial();
                 proximaRespiracion_ = tiempo_ + 1.5f;
             }
             if (IsKeyPressed(KEY_SPACE)) {
-                float centro = 0.5f + 0.18f * std::sin(tiempo_ * 0.9f);
-                float ancho = 0.24f - 0.08f * (0.5f + 0.5f * std::sin(tiempo_ * 1.7f));
+                float centro = centroNatacion(tiempo_);
+                float ancho = anchoNatacion(tiempo_);
                 if (std::abs(marcador - centro) <= ancho) {
                     ++aciertos_;
                     ++combo_;
@@ -130,7 +166,7 @@ void Competencia::actualizar(float dt) {
     }
     for (std::size_t i = 0; i < atletas_.size(); ++i) {
         atletas_[i]->actualizar(dt);
-        if (i != 0) {
+        if ((int)i >= jugadores_) {
             // Un rival sale rapido y pierde fuerza; el otro cambia de ritmo.
             float factor = i == 1 ? 1.25f - 0.35f * std::min(tiempo_ / 15.0f, 1.0f)
                                   : 1.0f + 0.18f * std::sin(tiempo_ * 0.8f);
@@ -158,6 +194,29 @@ void Competencia::dibujar() const {
         DrawText(atletas_[i]->nombre().c_str(), 48, (int)y+10, 16, TINTA);
     }
     DrawRectangle(0,551,1100,189,Color{9,20,38,249});
+    if (jugadores_ > 1) {
+        if (agua) {
+            DrawRectangleRounded({370,557,360,32},.4f,8,Color{50,72,100,255});
+            DrawRectangle((int)(370+(centroNatacion(tiempo_)-anchoNatacion(tiempo_))*360),557,(int)(anchoNatacion(tiempo_)*720),32,Color{74,225,196,255});
+            DrawCircle((int)(370+marcadorNatacion(tiempo_)*360),573,9,GOLD);
+        }
+        const char* brazadas[] = {"F", "J", "FLECHA DER"};
+        const char* respiros[] = {"G", "K", "FLECHA ABA"};
+        for (int i=0; i<jugadores_; ++i) {
+            int x=25+i*360;
+            DrawRectangleRounded({(float)x,600,340,120},.15f,8,Color{28,53,82,255});
+            DrawText(TextFormat("J%d  %s",i+1,atletas_[i]->nombre().c_str()),x+12,610,19,TINTA);
+            if (atletas_[i]->termino()) DrawText("META!",x+12,644,22,GOLD);
+            else if (agua) {
+                DrawText(TextFormat("%s: BRAZADA  %s: AIRE",brazadas[i],respiros[i]),x+12,644,15,TINTA);
+                DrawText(TextFormat("OXIGENO %.0f%%",atletas_[i]->energia()),x+12,676,17,APAGADO);
+            } else {
+                DrawText(TextFormat("PULSA: %s",teclaTexto(controles_[i].teclaActual())),x+12,642,23,GOLD);
+                DrawText(TextFormat("RESISTENCIA %.0f%%",atletas_[i]->energia()),x+12,678,17,APAGADO);
+            }
+        }
+        return;
+    }
     if (agua) {
         DrawRectangleGradientH(390, 551, 320, 189, Color{12,39,69,255}, Color{10,27,50,255});
 
@@ -175,10 +234,10 @@ void Competencia::dibujar() const {
         if (agua) {
             DrawText("RITMO DE BRAZADA", 442, 580, 18, TINTA);
             DrawRectangleRounded({435, 620, 230, 22}, .5f, 8, Color{50,72,100,255});
-            float centro = 0.5f + 0.18f * std::sin(tiempo_ * 0.9f);
-            float ancho = 0.24f - 0.08f * (0.5f + 0.5f * std::sin(tiempo_ * 1.7f));
+            float centro = centroNatacion(tiempo_);
+            float ancho = anchoNatacion(tiempo_);
             DrawRectangle((int)(435 + (centro-ancho)*230), 620, (int)(ancho*2*230), 22, Color{74,225,196,255});
-            float marcador = 0.5f + 0.5f * std::sin(tiempo_ * 3.2f);
+            float marcador = marcadorNatacion(tiempo_);
             DrawCircle((int)(435 + marcador*230), 631, 8, GOLD);
             DrawText(TextFormat("ESPACIO EN VERDE   COMBO x%d", combo_), 438, 664, 15, TINTA);
             DrawText(tiempo_ >= proximaRespiracion_ ? "B PARA RESPIRAR" : "RECUPERANDO...", 463, 690, 15, APAGADO);
@@ -213,3 +272,9 @@ int Competencia::posicionJugador() const {
 int Competencia::aciertos() const { return aciertos_; }
 int Competencia::errores() const { return errores_; }
 float Competencia::tiempo() const { return tiempo_; }
+
+int Competencia::posicion(int i) const {
+    int puesto = 1;
+    for (int j=0; j<3; ++j) if (j!=i && atletas_[j]->tiempoLlegada() < atletas_[i]->tiempoLlegada()) ++puesto;
+    return puesto;
+}

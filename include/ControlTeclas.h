@@ -9,6 +9,7 @@ private:
     void siguiente();
 public:
     explicit ControlTeclas(bool natacion);
+    explicit ControlTeclas(std::vector<int> teclas);
     int teclaActual() const;
     bool procesar(int teclaPresionada);
 };
